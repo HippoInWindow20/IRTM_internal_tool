@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Steam 評論標註工具</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">S</div>
+        <h1>Steam 評論標註工具</h1>
+      </div>
+      <div class="actions">
+        <label class="button button-primary" for="import-file">匯入</label>
+        <input id="import-file" type="file" accept=".json,.jsonl,application/json,text/plain" hidden />
+        <button id="export-button" class="button button-secondary" type="button">匯出標註</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section id="empty-state" class="empty-state">
+        <div class="empty-icon">S</div>
+        <h2>匯入評論資料以開始標註</h2>
+        <p>支援 JSON 陣列、JSON Lines（.jsonl）或單一 JSON 物件。</p>
+        <label class="button button-primary" for="import-file">選擇檔案</label>
+      </section>
+
+      <section id="review-view" class="review-view" hidden>
+        <article class="review-card">
+          <header class="review-header">
+            <div id="avatar" class="avatar">S</div>
+            <div class="review-meta">
+              <div class="author-line">
+                <strong id="author-name">Steam 使用者</strong>
+                <span id="recommendation-badge" class="recommendation-badge"></span>
+              </div>
+              <div id="review-stats" class="review-stats"></div>
+            </div>
+          </header>
+
+          <div class="review-body">
+            <div id="review-language" class="review-language"></div>
+            <p id="review-text"></p>
+          </div>
+        </article>
+
+        <section class="labelling-panel" aria-label="標註選項">
+          <div id="label-grid" class="label-grid"></div>
+
+          <div class="rating-row">
+            <div>
+              <label for="rating-slider">整體評分</label>
+              <span id="rating-value" class="rating-value">未選擇</span>
+            </div>
+            <input id="rating-slider" type="range" min="1" max="5" step="1" value="3" />
+            <div class="rating-scale" aria-hidden="true">
+              <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer id="bottom-bar" class="bottom-bar" hidden>
+      <button id="previous-button" class="nav-button" type="button">
+        <span class="key">Z</span>
+        <span>上一則</span>
+      </button>
+
+      <div class="progress-wrap">
+        <div class="progress-copy">
+          <span id="progress-text">已標註 0 / 0</span>
+          <span id="progress-percent">0%</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-label="標註進度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+
+      <button id="next-button" class="nav-button" type="button">
+        <span>下一則</span>
+        <span class="key">M</span>
+      </button>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

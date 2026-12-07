@@ -1,0 +1,296 @@
+const LABELS = [
+  { key: "visual_effects", name: "視覺效果", zero: "低於平均（缺乏細節）", one: "高於平均（細節充分）" },
+  { key: "audio", name: "音效", zero: "低品質", one: "高於平均" },
+  { key: "music", name: "音樂", zero: "不符合遊戲氛圍", one: "富有沉浸感" },
+  { key: "storyline", name: "故事線（相關遊戲適用）", zero: "沒有說服力", one: "劇情出色或令人印象深刻" },
+  { key: "performance_fps", name: "效能（FPS）", zero: "低於 60 FPS", one: "高於 60 FPS" },
+  { key: "goal_achievement", name: "遊戲目標達成", zero: "未達成搞笑、沈浸、恐怖等目標", one: "達成遊戲目標" },
+  { key: "player_support", name: "玩家支援", zero: "態度不佳", one: "態度令人滿意" },
+  { key: "controls", name: "操作手感", zero: "操作卡頓", one: "操作流暢" },
+  { key: "value", name: "CP值", zero: "不佳", one: "良好" }
+];
+
+const elements = {
+  importFile: document.querySelector("#import-file"),
+  exportButton: document.querySelector("#export-button"),
+  emptyState: document.querySelector("#empty-state"),
+  reviewView: document.querySelector("#review-view"),
+  bottomBar: document.querySelector("#bottom-bar"),
+  avatar: document.querySelector("#avatar"),
+  authorName: document.querySelector("#author-name"),
+  recommendationBadge: document.querySelector("#recommendation-badge"),
+  reviewStats: document.querySelector("#review-stats"),
+  reviewLanguage: document.querySelector("#review-language"),
+  reviewText: document.querySelector("#review-text"),
+  labelGrid: document.querySelector("#label-grid"),
+  ratingSlider: document.querySelector("#rating-slider"),
+  ratingValue: document.querySelector("#rating-value"),
+  previousButton: document.querySelector("#previous-button"),
+  nextButton: document.querySelector("#next-button"),
+  progressText: document.querySelector("#progress-text"),
+  progressPercent: document.querySelector("#progress-percent"),
+  progressFill: document.querySelector("#progress-fill"),
+  progressTrack: document.querySelector(".progress-track"),
+  toast: document.querySelector("#toast")
+};
+
+let reviews = [];
+let currentIndex = 0;
+let sourceFormat = "json";
+let sourceName = "steam_reviews";
+let autoDownloadedThresholds = new Set();
+let toastTimer;
+
+function parseImport(text, fileName) {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("檔案為空");
+
+  if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      sourceFormat = Array.isArray(parsed) ? "json" : "json";
+      return Array.isArray(parsed) ? parsed : [parsed];
+    } catch (error) {
+      // Fall through to JSONL parsing.
+    }
+  }
+
+  sourceFormat = "jsonl";
+  const lines = trimmed.split(/\r?\n/).filter((line) => line.trim());
+  if (!lines.length) throw new Error("檔案沒有可讀取的資料");
+  return lines.map((line, index) => {
+    try {
+      return JSON.parse(line);
+    } catch {
+      throw new Error(`第 ${index + 1} 行不是有效的 JSON`);
+    }
+  });
+}
+
+function formatTimestamp(timestamp) {
+  if (!timestamp) return "";
+  const date = new Date(Number(timestamp) * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("zh-TW", { dateStyle: "medium", timeStyle: "short" });
+}
+
+function formatPlaytime(minutes) {
+  if (!Number.isFinite(Number(minutes))) return "";
+  const hours = Math.floor(Number(minutes) / 60);
+  return hours > 0 ? `遊玩 ${hours} 小時` : `遊玩不到 1 小時`;
+}
+
+function hasCompleteBinaryLabels(review) {
+  return LABELS.every(({ key }) => review[key] === 0 || review[key] === 1);
+}
+
+function isLabelComplete(review) {
+  return hasCompleteBinaryLabels(review)
+    && Number.isInteger(review.rating)
+    && review.rating >= 1
+    && review.rating <= 5;
+}
+
+function labelledCount() {
+  return reviews.reduce((count, review) => count + (isLabelComplete(review) ? 1 : 0), 0);
+}
+
+function buildLabelRows() {
+  elements.labelGrid.replaceChildren();
+  for (const label of LABELS) {
+    const row = document.createElement("div");
+    row.className = "label-row";
+
+    const name = document.createElement("div");
+    name.className = "label-name";
+    name.textContent = label.name;
+
+    const actions = document.createElement("div");
+    actions.className = "label-actions";
+
+    for (const choice of [
+      { value: 0, text: `0：${label.zero}` },
+      { value: 1, text: `1：${label.one}` }
+    ]) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "chip";
+      chip.dataset.key = label.key;
+      chip.dataset.value = String(choice.value);
+      chip.textContent = choice.text;
+      chip.addEventListener("click", () => setBinaryLabel(label.key, choice.value));
+      actions.append(chip);
+    }
+
+    row.append(name, actions);
+    elements.labelGrid.append(row);
+  }
+}
+
+function setBinaryLabel(key, value) {
+  if (!reviews[currentIndex]) return;
+  reviews[currentIndex][key] = value;
+  renderReview();
+  updateProgress();
+}
+
+function setRating(value) {
+  if (!reviews[currentIndex]) return;
+  reviews[currentIndex].rating = Number(value);
+  renderReview();
+  updateProgress();
+}
+
+function renderReview() {
+  if (!reviews.length) return;
+
+  const review = reviews[currentIndex];
+  const author = review.author || {};
+  elements.authorName.textContent = `Steam 使用者 ${author.steamid || ""}`.trim();
+
+  if (typeof review.voted_up === "boolean") {
+    elements.recommendationBadge.textContent = review.voted_up
+      ? "推薦此遊戲"
+      : "不推薦此遊戲";
+  } else {
+    elements.recommendationBadge.textContent = "";
+  }
+
+  const stats = [];
+  const playtime = formatPlaytime(author.playtime_forever);
+  if (playtime) stats.push(playtime);
+  if (author.num_reviews) stats.push(`發表過 ${author.num_reviews} 則評論`);
+  const date = formatTimestamp(review.timestamp_created);
+  if (date) stats.push(date);
+  elements.reviewStats.textContent = stats.join(" · ");
+  elements.reviewLanguage.textContent = review.language || "";
+  elements.reviewText.textContent = review.review || "(沒有評論內容)";
+
+  for (const chip of elements.labelGrid.querySelectorAll(".chip")) {
+    const selected = review[chip.dataset.key] === Number(chip.dataset.value);
+    chip.classList.toggle("selected", selected);
+  }
+
+  const rating = Number.isInteger(review.rating) ? review.rating : 3;
+  elements.ratingSlider.value = String(rating);
+  elements.ratingValue.textContent = `${rating} / 5`;
+
+  elements.previousButton.disabled = currentIndex === 0;
+  elements.nextButton.disabled = currentIndex === reviews.length - 1;
+  elements.nextButton.querySelector("span:first-child").textContent =
+    currentIndex === reviews.length - 1 ? "結束" : "下一則";
+}
+
+function updateProgress() {
+  const count = labelledCount();
+  const percent = reviews.length ? Math.round((count / reviews.length) * 100) : 0;
+  elements.progressText.textContent = `已標註 ${count} / ${reviews.length}`;
+  elements.progressPercent.textContent = `${percent}%`;
+  elements.progressFill.style.width = `${percent}%`;
+  elements.progressTrack.setAttribute("aria-valuenow", String(percent));
+
+  for (let threshold = 10; threshold <= 100; threshold += 10) {
+    if (percent >= threshold && !autoDownloadedThresholds.has(threshold)) {
+      autoDownloadedThresholds.add(threshold);
+      downloadLabels(`${threshold}%`);
+      showToast(`已在 ${threshold}% 自動下載標註檔`);
+    }
+  }
+}
+
+function downloadLabels(reason = "") {
+  if (!reviews.length) return;
+
+  let content;
+  let mime;
+  if (sourceFormat === "jsonl") {
+    content = reviews.map((review) => JSON.stringify(review)).join("\n");
+    mime = "application/jsonl";
+  } else {
+    content = JSON.stringify(reviews, null, 2);
+    mime = "application/json";
+  }
+
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${sourceName}_labelled.${sourceFormat === "jsonl" ? "jsonl" : "json"}`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  if (reason) console.log(`Downloaded labels at ${reason}`);
+}
+
+function showToast(message) {
+  clearTimeout(toastTimer);
+  elements.toast.textContent = message;
+  elements.toast.classList.add("show");
+  toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 2200);
+}
+
+function goPrevious() {
+  if (currentIndex > 0) {
+    currentIndex -= 1;
+    renderReview();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+}
+
+function goNext() {
+  if (currentIndex < reviews.length - 1) {
+    currentIndex += 1;
+    renderReview();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } else {
+    showToast("已是最後一則評論");
+  }
+}
+
+elements.importFile.addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    reviews = parseImport(text);
+    if (!reviews.every((item) => item && typeof item === "object")) {
+      throw new Error("匯入資料必須由 JSON 物件組成");
+    }
+    for (const review of reviews) {
+      if (!Number.isInteger(review.rating) || review.rating < 1 || review.rating > 5) {
+        review.rating = 3;
+      }
+    }
+
+    sourceName = file.name.replace(/\.(jsonl?|txt)$/i, "") || "steam_reviews";
+    const firstUnlabelledIndex = reviews.findIndex((review) => !hasCompleteBinaryLabels(review));
+    currentIndex = firstUnlabelledIndex === -1 ? 0 : firstUnlabelledIndex;
+    autoDownloadedThresholds = new Set();
+    elements.emptyState.remove();
+    elements.reviewView.hidden = false;
+    elements.bottomBar.hidden = false;
+    buildLabelRows();
+    renderReview();
+    updateProgress();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast(`已匯入 ${reviews.length} 則評論`);
+  } catch (error) {
+    showToast(error.message || "匯入失敗");
+  } finally {
+    event.target.value = "";
+  }
+});
+
+elements.exportButton.addEventListener("click", () => downloadLabels("手動匯出"));
+elements.previousButton.addEventListener("click", goPrevious);
+elements.nextButton.addEventListener("click", goNext);
+elements.ratingSlider.addEventListener("input", (event) => setRating(event.target.value));
+
+document.addEventListener("keydown", (event) => {
+  if (!reviews.length) return;
+  if (event.target instanceof HTMLInputElement && event.target.type !== "range") return;
+  if (event.key.toLowerCase() === "z") goPrevious();
+  if (event.key.toLowerCase() === "m") goNext();
+});
