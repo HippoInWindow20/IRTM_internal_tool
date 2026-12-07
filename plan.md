@@ -25,4 +25,4 @@
 1. Pure front end, HTML + JS + CSS
 
 # Labelling procedure
-1. Add new json fields onto the end of each json object (root, make each label a binary label, plus a rating (1-5))
+1. Export a separate JSON label file with each row connected by comment_id, containing the binary labels and rating (1-5). To resume, import both the original data and this label file.

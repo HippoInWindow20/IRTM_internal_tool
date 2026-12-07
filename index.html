@@ -15,8 +15,10 @@
       <h1>Steam 評論標註工具</h1>
     </div>
     <div class="actions">
-      <label class="button button-primary" for="import-file">匯入</label>
+      <label class="button button-primary" for="import-file">匯入原始資料</label>
       <input id="import-file" type="file" accept=".json,.jsonl,application/json,text/plain" hidden />
+      <button id="import-labels-button" class="button button-secondary" type="button">匯入標註檔</button>
+      <input id="import-labels-file" type="file" accept=".json,.jsonl,application/json,text/plain" hidden />
       <button id="export-button" class="button button-secondary" type="button">匯出標註</button>
     </div>
   </header>
@@ -25,7 +27,7 @@
     <section id="empty-state" class="empty-state">
       <div class="empty-icon">S</div>
       <h2>匯入評論資料以開始標註</h2>
-      <p>支援 JSON 陣列、JSON Lines（.jsonl）或單一 JSON 物件。</p>
+      <p>支援 JSON 陣列、JSON Lines（.jsonl）或單一 JSON 物件。繼續標註時，請匯入原始資料及先前匯出的標註檔。</p>
       <label class="button button-primary" for="import-file">選擇檔案</label>
     </section>
 

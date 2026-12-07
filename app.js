@@ -12,6 +12,8 @@ const LABELS = [
 
 const elements = {
   importFile: document.querySelector("#import-file"),
+  importLabelsFile: document.querySelector("#import-labels-file"),
+  importLabelsButton: document.querySelector("#import-labels-button"),
   exportButton: document.querySelector("#export-button"),
   emptyState: document.querySelector("#empty-state"),
   reviewView: document.querySelector("#review-view"),
@@ -36,27 +38,24 @@ const elements = {
 
 let reviews = [];
 let currentIndex = 0;
-let sourceFormat = "json";
 let sourceName = "steam_reviews";
 let autoDownloadedThresholds = new Set();
 let toastTimer;
 let hasUnsavedChanges = false;
 
-function parseImport(text, fileName) {
+function parseImport(text) {
   const trimmed = text.trim();
   if (!trimmed) throw new Error("檔案為空");
 
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
     try {
       const parsed = JSON.parse(trimmed);
-      sourceFormat = Array.isArray(parsed) ? "json" : "json";
       return Array.isArray(parsed) ? parsed : [parsed];
     } catch (error) {
       // Fall through to JSONL parsing.
     }
   }
 
-  sourceFormat = "jsonl";
   const lines = trimmed.split(/\r?\n/).filter((line) => line.trim());
   if (!lines.length) throw new Error("檔案沒有可讀取的資料");
   return lines.map((line, index) => {
@@ -83,6 +82,11 @@ function formatPlaytime(minutes) {
 
 function hasCompleteBinaryLabels(review) {
   return LABELS.every(({ key }) => review[key] === 0 || review[key] === 1);
+}
+
+function getCommentId(review) {
+  const id = review.recommendationid ?? review.comment_id ?? review.commentid;
+  return id === undefined || id === null || id === "" ? null : String(id);
 }
 
 function isLabelComplete(review) {
@@ -201,20 +205,24 @@ function updateProgress() {
   }
 }
 
+function buildLabelRowsForExport() {
+  return reviews.map((review) => {
+    const row = { comment_id: getCommentId(review) };
+    for (const { key } of LABELS) {
+      if (review[key] === 0 || review[key] === 1) row[key] = review[key];
+    }
+    if (Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5) {
+      row.rating = review.rating;
+    }
+    return row;
+  });
+}
+
 function downloadLabels(reason = "", includeTimestamp = false) {
   if (!reviews.length) return;
 
-  let content;
-  let mime;
-  if (sourceFormat === "jsonl") {
-    content = reviews.map((review) => JSON.stringify(review)).join("\n");
-    mime = "application/jsonl";
-  } else {
-    content = JSON.stringify(reviews, null, 2);
-    mime = "application/json";
-  }
-
-  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const content = JSON.stringify(buildLabelRowsForExport(), null, 2);
+  const blob = new Blob([content], { type: "application/json;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -222,13 +230,73 @@ function downloadLabels(reason = "", includeTimestamp = false) {
   const timestamp = includeTimestamp
     ? `_${now.toLocaleString("sv-SE").replace(" ", "_").replaceAll(":", "-")}-${String(now.getMilliseconds()).padStart(3, "0")}`
     : "";
-  link.download = `${sourceName}_labelled${timestamp}.${sourceFormat === "jsonl" ? "jsonl" : "json"}`;
+  link.download = `${sourceName}_labels${timestamp}.json`;
   document.body.append(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
   hasUnsavedChanges = false;
   if (reason) console.log(`Downloaded labels at ${reason}`);
+}
+
+function parseLabelImport(text) {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("標註檔為空");
+
+  try {
+    const parsed = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return trimmed.split(/\r?\n/).filter((line) => line.trim()).map((line, index) => {
+      try {
+        return JSON.parse(line);
+      } catch {
+        throw new Error(`標註檔第 ${index + 1} 行不是有效的 JSON`);
+      }
+    });
+  }
+}
+
+function restoreLabels(rows) {
+  if (!rows.length || !rows.every((row) => row && typeof row === "object" && !Array.isArray(row))) {
+    throw new Error("標註檔必須包含 JSON 物件");
+  }
+
+  const reviewById = new Map(reviews.map((review) => [getCommentId(review), review]));
+  const labelsById = new Map();
+  for (const row of rows) {
+    const id = getCommentId(row);
+    if (!id) throw new Error("標註檔中有資料缺少 comment_id");
+    if (labelsById.has(id)) throw new Error(`標註檔中的 comment_id 重複：${id}`);
+
+    for (const { key } of LABELS) {
+      if (row[key] !== undefined && row[key] !== 0 && row[key] !== 1) {
+        throw new Error(`comment_id ${id} 的 ${key} 必須是 0 或 1`);
+      }
+    }
+    if (row.rating !== undefined
+      && (!Number.isInteger(row.rating) || row.rating < 1 || row.rating > 5)) {
+      throw new Error(`comment_id ${id} 的 rating 必須是 1 至 5`);
+    }
+    labelsById.set(id, row);
+  }
+
+  const matchedIds = [...labelsById.keys()].filter((id) => reviewById.has(id));
+  if (!matchedIds.length) throw new Error("標註檔中的 comment_id 與原始資料不相符");
+
+  for (const review of reviews) {
+    for (const { key } of LABELS) delete review[key];
+    delete review.rating;
+  }
+  for (const id of matchedIds) {
+    const row = labelsById.get(id);
+    const review = reviewById.get(id);
+    for (const { key } of LABELS) {
+      if (row[key] === 0 || row[key] === 1) review[key] = row[key];
+    }
+    if (row.rating !== undefined) review.rating = row.rating;
+  }
+  return { matched: matchedIds.length, unmatched: rows.length - matchedIds.length };
 }
 
 function showToast(message) {
@@ -266,6 +334,11 @@ elements.importFile.addEventListener("change", async (event) => {
     if (!reviews.every((item) => item && typeof item === "object")) {
       throw new Error("匯入資料必須由 JSON 物件組成");
     }
+    const commentIds = reviews.map(getCommentId);
+    if (commentIds.some((id) => !id)) throw new Error("原始資料必須包含 comment_id");
+    if (new Set(commentIds).size !== commentIds.length) {
+      throw new Error("原始資料中的 comment_id 必須唯一");
+    }
     for (const review of reviews) {
       if (!Number.isInteger(review.rating) || review.rating < 1 || review.rating > 5) {
         review.rating = 3;
@@ -287,6 +360,39 @@ elements.importFile.addEventListener("change", async (event) => {
     showToast(`已匯入 ${reviews.length} 則評論`);
   } catch (error) {
     showToast(error.message || "匯入失敗");
+  } finally {
+    event.target.value = "";
+  }
+});
+
+elements.importLabelsButton.addEventListener("click", () => {
+  if (!reviews.length) {
+    showToast("請先匯入原始資料");
+    return;
+  }
+  elements.importLabelsFile.click();
+});
+
+elements.importLabelsFile.addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  try {
+    if (!reviews.length) throw new Error("請先匯入原始資料");
+    const rows = parseLabelImport(await file.text());
+    const { matched, unmatched } = restoreLabels(rows);
+    currentIndex = reviews.findIndex((review) => !isLabelComplete(review));
+    if (currentIndex === -1) currentIndex = 0;
+    hasUnsavedChanges = false;
+    const percent = reviews.length ? Math.round((labelledCount() / reviews.length) * 100) : 0;
+    for (let threshold = 10; threshold <= percent; threshold += 10) {
+      autoDownloadedThresholds.add(threshold);
+    }
+    renderReview();
+    updateProgress();
+    showToast(`已載入 ${matched} 則標註${unmatched ? `，略過 ${unmatched} 筆未匹配資料` : ""}`);
+  } catch (error) {
+    showToast(error.message || "載入標註檔失敗");
   } finally {
     event.target.value = "";
   }
