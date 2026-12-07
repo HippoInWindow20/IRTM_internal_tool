@@ -40,6 +40,7 @@ let sourceFormat = "json";
 let sourceName = "steam_reviews";
 let autoDownloadedThresholds = new Set();
 let toastTimer;
+let hasUnsavedChanges = false;
 
 function parseImport(text, fileName) {
   const trimmed = text.trim();
@@ -129,6 +130,7 @@ function buildLabelRows() {
 
 function setBinaryLabel(key, value) {
   if (!reviews[currentIndex]) return;
+  if (reviews[currentIndex][key] !== value) hasUnsavedChanges = true;
   reviews[currentIndex][key] = value;
   renderReview();
   updateProgress();
@@ -136,6 +138,7 @@ function setBinaryLabel(key, value) {
 
 function setRating(value) {
   if (!reviews[currentIndex]) return;
+  if (reviews[currentIndex].rating !== Number(value)) hasUnsavedChanges = true;
   reviews[currentIndex].rating = Number(value);
   renderReview();
   updateProgress();
@@ -192,13 +195,13 @@ function updateProgress() {
   for (let threshold = 10; threshold <= 100; threshold += 10) {
     if (percent >= threshold && !autoDownloadedThresholds.has(threshold)) {
       autoDownloadedThresholds.add(threshold);
-      downloadLabels(`${threshold}%`);
+      downloadLabels(`${threshold}%`, true);
       showToast(`已在 ${threshold}% 自動下載標註檔`);
     }
   }
 }
 
-function downloadLabels(reason = "") {
+function downloadLabels(reason = "", includeTimestamp = false) {
   if (!reviews.length) return;
 
   let content;
@@ -215,11 +218,16 @@ function downloadLabels(reason = "") {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${sourceName}_labelled.${sourceFormat === "jsonl" ? "jsonl" : "json"}`;
+  const now = new Date();
+  const timestamp = includeTimestamp
+    ? `_${now.toLocaleString("sv-SE").replace(" ", "_").replaceAll(":", "-")}-${String(now.getMilliseconds()).padStart(3, "0")}`
+    : "";
+  link.download = `${sourceName}_labelled${timestamp}.${sourceFormat === "jsonl" ? "jsonl" : "json"}`;
   document.body.append(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+  hasUnsavedChanges = false;
   if (reason) console.log(`Downloaded labels at ${reason}`);
 }
 
@@ -267,6 +275,7 @@ elements.importFile.addEventListener("change", async (event) => {
     sourceName = file.name.replace(/\.(jsonl?|txt)$/i, "") || "steam_reviews";
     const firstUnlabelledIndex = reviews.findIndex((review) => !hasCompleteBinaryLabels(review));
     currentIndex = firstUnlabelledIndex === -1 ? 0 : firstUnlabelledIndex;
+    hasUnsavedChanges = false;
     autoDownloadedThresholds = new Set();
     elements.emptyState.remove();
     elements.reviewView.hidden = false;
@@ -281,6 +290,12 @@ elements.importFile.addEventListener("change", async (event) => {
   } finally {
     event.target.value = "";
   }
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (!hasUnsavedChanges) return;
+  event.preventDefault();
+  event.returnValue = "";
 });
 
 elements.exportButton.addEventListener("click", () => downloadLabels("手動匯出"));
