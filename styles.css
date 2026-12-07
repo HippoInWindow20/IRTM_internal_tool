@@ -164,10 +164,29 @@ body {
   background: #2a475e;
   color: #66c0f4;
   font-weight: bold;
+  font-size: 24px;
+}
+
+.avatar.recommended {
+  border-color: #5ba32b;
+  background: #29462c;
+}
+
+.avatar.not-recommended {
+  border-color: #b54b4b;
+  background: #482a2a;
 }
 
 .review-meta {
   min-width: 0;
+}
+
+.review-position {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .author-line {
@@ -179,11 +198,6 @@ body {
   color: #fff;
 }
 
-.recommendation-badge {
-  color: #66c0f4;
-  font-size: 13px;
-}
-
 .review-stats {
   color: var(--muted);
   font-size: 12px;
@@ -193,13 +207,6 @@ body {
 .review-body {
   min-height: 190px;
   padding: 18px 20px 22px;
-}
-
-.review-language {
-  color: #67c1f5;
-  font-size: 12px;
-  text-transform: uppercase;
-  margin-bottom: 8px;
 }
 
 #review-text {

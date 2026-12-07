@@ -20,9 +20,8 @@ const elements = {
   bottomBar: document.querySelector("#bottom-bar"),
   avatar: document.querySelector("#avatar"),
   authorName: document.querySelector("#author-name"),
-  recommendationBadge: document.querySelector("#recommendation-badge"),
+  reviewPosition: document.querySelector("#review-position"),
   reviewStats: document.querySelector("#review-stats"),
-  reviewLanguage: document.querySelector("#review-language"),
   reviewText: document.querySelector("#review-text"),
   labelGrid: document.querySelector("#label-grid"),
   ratingSlider: document.querySelector("#rating-slider"),
@@ -65,6 +64,22 @@ function parseImport(text) {
       throw new Error(`第 ${index + 1} 行不是有效的 JSON`);
     }
   });
+}
+
+function hasCommentBody(row) {
+  return typeof row.review === "string" || typeof row.comment === "string";
+}
+
+function isLabelFile(rows) {
+  return rows.length > 0 && rows.every((row) => row
+    && typeof row === "object"
+    && !Array.isArray(row)
+    && !hasCommentBody(row)
+    && (
+      Object.prototype.hasOwnProperty.call(row, "comment_id")
+      || Object.prototype.hasOwnProperty.call(row, "rating")
+      || LABELS.some(({ key }) => Object.prototype.hasOwnProperty.call(row, key))
+    ));
 }
 
 function formatTimestamp(timestamp) {
@@ -154,13 +169,18 @@ function renderReview() {
   const review = reviews[currentIndex];
   const author = review.author || {};
   elements.authorName.textContent = `Steam 使用者 ${author.steamid || ""}`.trim();
+  elements.reviewPosition.textContent =
+    `#${(currentIndex + 1).toLocaleString()} / ${reviews.length.toLocaleString()}`;
 
   if (typeof review.voted_up === "boolean") {
-    elements.recommendationBadge.textContent = review.voted_up
-      ? "推薦此遊戲"
-      : "不推薦此遊戲";
+    elements.avatar.textContent = review.voted_up ? "👍" : "👎";
+    elements.avatar.classList.toggle("recommended", review.voted_up);
+    elements.avatar.classList.toggle("not-recommended", !review.voted_up);
+    elements.avatar.setAttribute("aria-label", review.voted_up ? "推薦此遊戲" : "不推薦此遊戲");
   } else {
-    elements.recommendationBadge.textContent = "";
+    elements.avatar.textContent = "S";
+    elements.avatar.classList.remove("recommended", "not-recommended");
+    elements.avatar.removeAttribute("aria-label");
   }
 
   const stats = [];
@@ -170,7 +190,6 @@ function renderReview() {
   const date = formatTimestamp(review.timestamp_created);
   if (date) stats.push(date);
   elements.reviewStats.textContent = stats.join(" · ");
-  elements.reviewLanguage.textContent = review.language || "";
   elements.reviewText.textContent = review.review || "(沒有評論內容)";
 
   for (const chip of elements.labelGrid.querySelectorAll(".chip")) {
@@ -330,21 +349,26 @@ elements.importFile.addEventListener("change", async (event) => {
 
   try {
     const text = await file.text();
-    reviews = parseImport(text);
-    if (!reviews.every((item) => item && typeof item === "object")) {
+    const importedReviews = parseImport(text);
+    if (!importedReviews.every((item) => item && typeof item === "object" && !Array.isArray(item))) {
       throw new Error("匯入資料必須由 JSON 物件組成");
     }
-    const commentIds = reviews.map(getCommentId);
+    if (isLabelFile(importedReviews)) {
+      window.alert("匯入錯誤：這是標註檔，請使用「匯入標註檔」載入。");
+      return;
+    }
+    const commentIds = importedReviews.map(getCommentId);
     if (commentIds.some((id) => !id)) throw new Error("原始資料必須包含 comment_id");
     if (new Set(commentIds).size !== commentIds.length) {
       throw new Error("原始資料中的 comment_id 必須唯一");
     }
-    for (const review of reviews) {
+    for (const review of importedReviews) {
       if (!Number.isInteger(review.rating) || review.rating < 1 || review.rating > 5) {
         review.rating = 3;
       }
     }
 
+    reviews = importedReviews;
     sourceName = file.name.replace(/\.(jsonl?|txt)$/i, "") || "steam_reviews";
     const firstUnlabelledIndex = reviews.findIndex((review) => !hasCompleteBinaryLabels(review));
     currentIndex = firstUnlabelledIndex === -1 ? 0 : firstUnlabelledIndex;
@@ -380,6 +404,10 @@ elements.importLabelsFile.addEventListener("change", async (event) => {
   try {
     if (!reviews.length) throw new Error("請先匯入原始資料");
     const rows = parseLabelImport(await file.text());
+    if (rows.some((row) => row && typeof row === "object" && hasCommentBody(row))) {
+      window.alert("匯入錯誤：這是原始評論資料，請使用「匯入原始資料」載入。");
+      return;
+    }
     const { matched, unmatched } = restoreLabels(rows);
     currentIndex = reviews.findIndex((review) => !isLabelComplete(review));
     if (currentIndex === -1) currentIndex = 0;
