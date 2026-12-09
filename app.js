@@ -440,6 +440,14 @@ elements.ratingSlider.addEventListener("input", (event) => setRating(event.targe
 document.addEventListener("keydown", (event) => {
   if (!reviews.length) return;
   if (event.target instanceof HTMLInputElement && event.target.type !== "range") return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  if (/^[1-5]$/.test(event.key)) {
+    event.preventDefault();
+    setRating(event.key);
+    return;
+  }
+
   if (event.key.toLowerCase() === "z") goPrevious();
   if (event.key.toLowerCase() === "m") goNext();
 });
