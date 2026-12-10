@@ -75,11 +75,10 @@ function isLabelFile(rows) {
     && typeof row === "object"
     && !Array.isArray(row)
     && !hasCommentBody(row)
-    && (
-      Object.prototype.hasOwnProperty.call(row, "comment_id")
-      || Object.prototype.hasOwnProperty.call(row, "rating")
-      || LABELS.some(({ key }) => Object.prototype.hasOwnProperty.call(row, key))
-    ));
+    && Object.prototype.hasOwnProperty.call(row, "comment_id")
+    && Object.keys(row).every((key) => key === "comment_id"
+      || key === "rating"
+      || LABELS.some((label) => label.key === key)));
 }
 
 function formatTimestamp(timestamp) {
@@ -95,8 +94,8 @@ function formatPlaytime(minutes) {
   return hours > 0 ? `遊玩 ${hours} 小時` : `遊玩不到 1 小時`;
 }
 
-function hasCompleteBinaryLabels(review) {
-  return LABELS.every(({ key }) => review[key] === 0 || review[key] === 1);
+function hasAnyBinaryLabel(review) {
+  return LABELS.some(({ key }) => review[key] === 0 || review[key] === 1);
 }
 
 function getCommentId(review) {
@@ -104,15 +103,8 @@ function getCommentId(review) {
   return id === undefined || id === null || id === "" ? null : String(id);
 }
 
-function isLabelComplete(review) {
-  return hasCompleteBinaryLabels(review)
-    && Number.isInteger(review.rating)
-    && review.rating >= 1
-    && review.rating <= 5;
-}
-
 function labelledCount() {
-  return reviews.reduce((count, review) => count + (isLabelComplete(review) ? 1 : 0), 0);
+  return reviews.reduce((count, review) => count + (hasAnyBinaryLabel(review) ? 1 : 0), 0);
 }
 
 function buildLabelRows() {
@@ -149,8 +141,14 @@ function buildLabelRows() {
 
 function setBinaryLabel(key, value) {
   if (!reviews[currentIndex]) return;
-  if (reviews[currentIndex][key] !== value) hasUnsavedChanges = true;
-  reviews[currentIndex][key] = value;
+  const review = reviews[currentIndex];
+  if (review[key] === value) {
+    delete review[key];
+    hasUnsavedChanges = true;
+  } else {
+    if (review[key] !== value) hasUnsavedChanges = true;
+    review[key] = value;
+  }
   renderReview();
   updateProgress();
 }
@@ -237,11 +235,17 @@ function buildLabelRowsForExport() {
   });
 }
 
-function downloadLabels(reason = "", includeTimestamp = false) {
+function downloadLabels(reason = "", includeTimestamp = false, format = "json") {
   if (!reviews.length) return;
 
-  const content = JSON.stringify(buildLabelRowsForExport(), null, 2);
-  const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+  const rows = buildLabelRowsForExport();
+  const content = format === "jsonl"
+    ? rows.map((row) => JSON.stringify(row)).join("\n")
+    : JSON.stringify(rows, null, 2);
+  const mimeType = format === "jsonl"
+    ? "application/x-ndjson;charset=utf-8"
+    : "application/json;charset=utf-8";
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -249,7 +253,7 @@ function downloadLabels(reason = "", includeTimestamp = false) {
   const timestamp = includeTimestamp
     ? `_${now.toLocaleString("sv-SE").replace(" ", "_").replaceAll(":", "-")}-${String(now.getMilliseconds()).padStart(3, "0")}`
     : "";
-  link.download = `${sourceName}_labels${timestamp}.json`;
+  link.download = `${sourceName}_labels${timestamp}.${format}`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -370,7 +374,7 @@ elements.importFile.addEventListener("change", async (event) => {
 
     reviews = importedReviews;
     sourceName = file.name.replace(/\.(jsonl?|txt)$/i, "") || "steam_reviews";
-    const firstUnlabelledIndex = reviews.findIndex((review) => !hasCompleteBinaryLabels(review));
+    const firstUnlabelledIndex = reviews.findIndex((review) => !hasAnyBinaryLabel(review));
     currentIndex = firstUnlabelledIndex === -1 ? 0 : firstUnlabelledIndex;
     hasUnsavedChanges = false;
     autoDownloadedThresholds = new Set();
@@ -409,7 +413,7 @@ elements.importLabelsFile.addEventListener("change", async (event) => {
       return;
     }
     const { matched, unmatched } = restoreLabels(rows);
-    currentIndex = reviews.findIndex((review) => !isLabelComplete(review));
+    currentIndex = reviews.findIndex((review) => !hasAnyBinaryLabel(review));
     if (currentIndex === -1) currentIndex = 0;
     hasUnsavedChanges = false;
     const percent = reviews.length ? Math.round((labelledCount() / reviews.length) * 100) : 0;
@@ -432,7 +436,7 @@ window.addEventListener("beforeunload", (event) => {
   event.returnValue = "";
 });
 
-elements.exportButton.addEventListener("click", () => downloadLabels("手動匯出"));
+elements.exportButton.addEventListener("click", () => downloadLabels("手動匯出", false, "jsonl"));
 elements.previousButton.addEventListener("click", goPrevious);
 elements.nextButton.addEventListener("click", goNext);
 elements.ratingSlider.addEventListener("input", (event) => setRating(event.target.value));
