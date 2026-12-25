@@ -28,6 +28,8 @@ const elements = {
   ratingValue: document.querySelector("#rating-value"),
   previousButton: document.querySelector("#previous-button"),
   nextButton: document.querySelector("#next-button"),
+  doneButton: document.querySelector("#done-button"),
+  doneButtonText: document.querySelector("#done-button-text"),
   progressText: document.querySelector("#progress-text"),
   progressPercent: document.querySelector("#progress-percent"),
   progressFill: document.querySelector("#progress-fill"),
@@ -78,6 +80,7 @@ function isLabelFile(rows) {
     && Object.prototype.hasOwnProperty.call(row, "comment_id")
     && Object.keys(row).every((key) => key === "comment_id"
       || key === "rating"
+      || key === "done"
       || LABELS.some((label) => label.key === key)));
 }
 
@@ -94,8 +97,13 @@ function formatPlaytime(minutes) {
   return hours > 0 ? `遊玩 ${hours} 小時` : `遊玩不到 1 小時`;
 }
 
-function hasAnyBinaryLabel(review) {
-  return LABELS.some(({ key }) => review[key] === 0 || review[key] === 1);
+function isDone(review) {
+  return review?.done === true;
+}
+
+function firstUnfinishedIndex() {
+  const index = reviews.findIndex((review) => !isDone(review));
+  return index === -1 ? 0 : index;
 }
 
 function getCommentId(review) {
@@ -104,7 +112,17 @@ function getCommentId(review) {
 }
 
 function labelledCount() {
-  return reviews.reduce((count, review) => count + (hasAnyBinaryLabel(review) ? 1 : 0), 0);
+  return reviews.reduce((count, review) => count + (isDone(review) ? 1 : 0), 0);
+}
+
+function toggleDone() {
+  const review = reviews[currentIndex];
+  if (!review) return;
+  review.done = !isDone(review);
+  hasUnsavedChanges = true;
+  renderReview();
+  updateProgress();
+  showToast(review.done ? "已標記為完成" : "已取消完成標記");
 }
 
 function buildLabelRows() {
@@ -199,6 +217,11 @@ function renderReview() {
   elements.ratingSlider.value = String(rating);
   elements.ratingValue.textContent = `${rating} / 5`;
 
+  const done = isDone(review);
+  elements.doneButton.classList.toggle("is-done", done);
+  elements.doneButton.setAttribute("aria-pressed", String(done));
+  elements.doneButtonText.textContent = done ? "已完成" : "標記完成";
+
   elements.previousButton.disabled = currentIndex === 0;
   elements.nextButton.disabled = currentIndex === reviews.length - 1;
   elements.nextButton.querySelector("span:first-child").textContent =
@@ -208,7 +231,7 @@ function renderReview() {
 function updateProgress() {
   const count = labelledCount();
   const percent = reviews.length ? Math.round((count / reviews.length) * 100) : 0;
-  elements.progressText.textContent = `已標註 ${count} / ${reviews.length}`;
+  elements.progressText.textContent = `已完成 ${count} / ${reviews.length}`;
   elements.progressPercent.textContent = `${percent}%`;
   elements.progressFill.style.width = `${percent}%`;
   elements.progressTrack.setAttribute("aria-valuenow", String(percent));
@@ -231,6 +254,7 @@ function buildLabelRowsForExport() {
     if (Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5) {
       row.rating = review.rating;
     }
+    row.done = isDone(review);
     return row;
   });
 }
@@ -301,6 +325,9 @@ function restoreLabels(rows) {
       && (!Number.isInteger(row.rating) || row.rating < 1 || row.rating > 5)) {
       throw new Error(`comment_id ${id} 的 rating 必須是 1 至 5`);
     }
+    if (row.done !== undefined && typeof row.done !== "boolean") {
+      throw new Error(`comment_id ${id} 的 done 必須是 true 或 false`);
+    }
     labelsById.set(id, row);
   }
 
@@ -310,6 +337,7 @@ function restoreLabels(rows) {
   for (const review of reviews) {
     for (const { key } of LABELS) delete review[key];
     delete review.rating;
+    review.done = false;
   }
   for (const id of matchedIds) {
     const row = labelsById.get(id);
@@ -318,6 +346,7 @@ function restoreLabels(rows) {
       if (row[key] === 0 || row[key] === 1) review[key] = row[key];
     }
     if (row.rating !== undefined) review.rating = row.rating;
+    review.done = row.done === true;
   }
   return { matched: matchedIds.length, unmatched: rows.length - matchedIds.length };
 }
@@ -370,12 +399,12 @@ elements.importFile.addEventListener("change", async (event) => {
       if (!Number.isInteger(review.rating) || review.rating < 1 || review.rating > 5) {
         review.rating = 3;
       }
+      review.done = review.done === true;
     }
 
     reviews = importedReviews;
     sourceName = file.name.replace(/\.(jsonl?|txt)$/i, "") || "steam_reviews";
-    const firstUnlabelledIndex = reviews.findIndex((review) => !hasAnyBinaryLabel(review));
-    currentIndex = firstUnlabelledIndex === -1 ? 0 : firstUnlabelledIndex;
+    currentIndex = firstUnfinishedIndex();
     hasUnsavedChanges = false;
     autoDownloadedThresholds = new Set();
     elements.emptyState.remove();
@@ -413,8 +442,7 @@ elements.importLabelsFile.addEventListener("change", async (event) => {
       return;
     }
     const { matched, unmatched } = restoreLabels(rows);
-    currentIndex = reviews.findIndex((review) => !hasAnyBinaryLabel(review));
-    if (currentIndex === -1) currentIndex = 0;
+    currentIndex = firstUnfinishedIndex();
     hasUnsavedChanges = false;
     const percent = reviews.length ? Math.round((labelledCount() / reviews.length) * 100) : 0;
     for (let threshold = 10; threshold <= percent; threshold += 10) {
@@ -439,6 +467,7 @@ window.addEventListener("beforeunload", (event) => {
 elements.exportButton.addEventListener("click", () => downloadLabels("手動匯出", false, "jsonl"));
 elements.previousButton.addEventListener("click", goPrevious);
 elements.nextButton.addEventListener("click", goNext);
+elements.doneButton.addEventListener("click", toggleDone);
 elements.ratingSlider.addEventListener("input", (event) => setRating(event.target.value));
 
 document.addEventListener("keydown", (event) => {
@@ -454,4 +483,5 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key.toLowerCase() === "z") goPrevious();
   if (event.key.toLowerCase() === "m") goNext();
+  if (event.key.toLowerCase() === "x") toggleDone();
 });

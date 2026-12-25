@@ -315,7 +315,7 @@ input[type="range"] {
   bottom: 0;
   height: 92px;
   display: grid;
-  grid-template-columns: 180px minmax(220px, 560px) 180px;
+  grid-template-columns: 180px minmax(220px, 560px) auto;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
@@ -334,6 +334,28 @@ input[type="range"] {
   padding: 0 14px;
   background: linear-gradient(#4d6b82, #3a566c);
   border: 1px solid #5d7a90;
+}
+
+.nav-group {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.done-button {
+  background: linear-gradient(#5a6b7a, #455666);
+  border: 1px solid #6b8092;
+}
+
+.done-button.is-done {
+  background: linear-gradient(#5ba32b, #437a20);
+  border-color: #7cc142;
+}
+
+.done-button.is-done .key {
+  background: #35601a;
+  border-color: #9ad45f;
 }
 
 .nav-button:disabled {
@@ -431,9 +453,18 @@ input[type="range"] {
 
   .bottom-bar {
     height: 104px;
-    grid-template-columns: 112px minmax(100px, 1fr) 112px;
+    grid-template-columns: 92px minmax(80px, 1fr) auto;
     gap: 8px;
     padding: 10px;
+  }
+
+  .nav-group {
+    gap: 6px;
+  }
+
+  .done-button,
+  .nav-group .nav-button {
+    padding: 0 6px;
   }
 
   .nav-button {
