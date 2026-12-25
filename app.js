@@ -1,14 +1,70 @@
 const LABELS = [
-  { key: "visual_effects", name: "視覺效果", zero: "低於平均（缺乏細節）", one: "高於平均（細節充分）" },
-  { key: "audio", name: "音效", zero: "低品質", one: "高於平均" },
-  { key: "music", name: "音樂", zero: "不符合遊戲氛圍", one: "富有沉浸感" },
-  { key: "storyline", name: "故事線（相關遊戲適用）", zero: "沒有說服力", one: "劇情出色或令人印象深刻" },
-  { key: "performance_fps", name: "效能（FPS）", zero: "低於 60 FPS", one: "高於 60 FPS" },
-  { key: "goal_achievement", name: "遊戲目標達成", zero: "未達成搞笑、沈浸、恐怖等目標", one: "達成遊戲目標" },
-  { key: "player_support", name: "玩家支援", zero: "態度不佳", one: "態度令人滿意" },
-  { key: "controls", name: "操作手感", zero: "操作卡頓", one: "操作流暢" },
-  { key: "value", name: "CP值", zero: "不佳", one: "良好" }
+  {
+    key: "story",
+    name: "故事劇情",
+    hint: "所有與劇情相關的內容：世界觀設定、角色背景故事、任務線等。"
+  },
+  {
+    key: "controls",
+    group: "遊戲玩法",
+    name: "操作手感",
+    hint: "移動的流暢度、操作回饋的靈敏度。"
+  },
+  {
+    key: "combat_mechanics",
+    group: "遊戲玩法",
+    name: "戰鬥機制",
+    hint: "戰鬥相關要素：生命值、魔力條，以及玩家可運用的技能、能力、法術、武器、裝備、道具等。"
+  },
+  {
+    key: "gameplay_mechanics",
+    group: "遊戲玩法",
+    name: "遊戲機制",
+    hint: "其他不屬於上述分類的玩法內容，例如經濟系統、重生機制、整體遊戲循環。"
+  },
+  {
+    key: "enemy_boss_design",
+    group: "遊戲玩法",
+    name: "敵人／頭目設計",
+    hint: "敵人或頭目的招式、生命值、傷害。"
+  },
+  {
+    key: "difficulty",
+    group: "遊戲玩法",
+    name: "遊戲難度",
+    hint: "遊戲的困難程度。"
+  },
+  {
+    key: "level_design",
+    group: "遊戲玩法",
+    name: "關卡設計",
+    hint: "場景中的敵人配置、跳躍關卡挑戰、死亡後重返頭目的路程。"
+  },
+  {
+    key: "music",
+    name: "音樂／配樂",
+    hint: ""
+  },
+  {
+    key: "art_visuals",
+    name: "美術／視覺",
+    hint: "場景與角色的美術設計。"
+  },
+  {
+    key: "performance",
+    name: "效能表現",
+    hint: "遊戲執行是否順暢：有無卡頓或延遲。"
+  },
+  {
+    key: "joke_review",
+    name: "搞笑／玩梗評論",
+    hint: "ASCII 圖案、複製貼上的梗文、非認真的評論。",
+    zero: "否",
+    one: "是"
+  }
 ];
+
+const DEFAULT_CHOICE_TEXT = { zero: "負評", one: "好評" };
 
 const elements = {
   importFile: document.querySelector("#import-file"),
@@ -127,20 +183,57 @@ function toggleDone() {
 
 function buildLabelRows() {
   elements.labelGrid.replaceChildren();
+
+  let currentGroup = null;
+  let container = elements.labelGrid;
+
   for (const label of LABELS) {
+    const group = label.group ?? null;
+    if (group !== currentGroup) {
+      currentGroup = group;
+      if (group) {
+        const block = document.createElement("div");
+        block.className = "label-group";
+
+        const title = document.createElement("div");
+        title.className = "label-group-title";
+        title.textContent = group;
+
+        const inner = document.createElement("div");
+        inner.className = "label-grid label-group-grid";
+
+        block.append(title, inner);
+        elements.labelGrid.append(block);
+        container = inner;
+      } else {
+        container = elements.labelGrid;
+      }
+    }
+
     const row = document.createElement("div");
     row.className = "label-row";
+
+    const meta = document.createElement("div");
+    meta.className = "label-meta";
 
     const name = document.createElement("div");
     name.className = "label-name";
     name.textContent = label.name;
+    meta.append(name);
+
+    if (label.hint) {
+      const hint = document.createElement("div");
+      hint.className = "label-hint";
+      hint.textContent = label.hint;
+      meta.append(hint);
+    }
 
     const actions = document.createElement("div");
     actions.className = "label-actions";
 
     for (const choice of [
-      { value: 0, text: `0：${label.zero}` },
-      { value: 1, text: `1：${label.one}` }
+      { value: 0, text: `0：${label.zero ?? DEFAULT_CHOICE_TEXT.zero}` },
+      { value: 1, text: `1：${label.one ?? DEFAULT_CHOICE_TEXT.one}` }
     ]) {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -152,8 +245,8 @@ function buildLabelRows() {
       actions.append(chip);
     }
 
-    row.append(name, actions);
-    elements.labelGrid.append(row);
+    row.append(meta, actions);
+    container.append(row);
   }
 }
 
