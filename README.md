@@ -9,7 +9,7 @@
 3. Continue from common instructions below  
 
 ### Resume progress: 
-1. Click "選擇檔案"
+1. Click "選擇檔案"  
 ![alt text](image.png)  
 2. Select the `jsonl` original reviews file (large)  
 3. Choose "匯入標註檔"  
