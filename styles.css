@@ -111,11 +111,14 @@ body {
 
 .workspace {
   width: min(980px, calc(100% - 32px));
-  margin: 24px auto 116px;
+  margin: 24px auto 0;
+  /* Padding, not margin: a bottom margin here collapses through <body> and
+     adds no scrollable height, so the fixed bottom bar hides the last rows. */
+  padding-bottom: 116px;
 }
 
 .empty-state {
-  min-height: calc(100vh - 180px);
+  min-height: calc(100vh - 300px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -546,6 +549,6 @@ input[type="range"] {
   }
 
   .workspace {
-    margin-bottom: 128px;
+    padding-bottom: 128px;
   }
 }
