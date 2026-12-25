@@ -23,6 +23,6 @@ Interface as follows:
 1. Choose labels
 2. Drag slider for rating (or keyboard `1` to `5`)
 3. When done, choose "Done" with button or keyboard `X`
-4. Use keyboard `Z` to go to previous review, `M` for the next
+4. Use keyboard `Z` to go to previous review, `C` for the next
 5. Choose "匯出標註檔" to export labels  
 ![alt text](image-3.png)

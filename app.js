@@ -482,6 +482,6 @@ document.addEventListener("keydown", (event) => {
   }
 
   if (event.key.toLowerCase() === "z") goPrevious();
-  if (event.key.toLowerCase() === "m") goNext();
+  if (event.key.toLowerCase() === "c") goNext();
   if (event.key.toLowerCase() === "x") toggleDone();
 });
