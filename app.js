@@ -213,27 +213,20 @@ function buildLabelRows() {
     const row = document.createElement("div");
     row.className = "label-row";
 
-    const meta = document.createElement("div");
-    meta.className = "label-meta";
-
     const name = document.createElement("div");
     name.className = "label-name";
     name.textContent = label.name;
-    meta.append(name);
-
     if (label.hint) {
-      const hint = document.createElement("div");
-      hint.className = "label-hint";
-      hint.textContent = label.hint;
-      meta.append(hint);
+      name.classList.add("has-hint");
+      name.dataset.hint = label.hint;
     }
 
     const actions = document.createElement("div");
     actions.className = "label-actions";
 
     for (const choice of [
-      { value: 0, text: `0：${label.zero ?? DEFAULT_CHOICE_TEXT.zero}` },
-      { value: 1, text: `1：${label.one ?? DEFAULT_CHOICE_TEXT.one}` }
+      { value: 0, text: `${label.zero ?? DEFAULT_CHOICE_TEXT.zero}` },
+      { value: 1, text: `${label.one ?? DEFAULT_CHOICE_TEXT.one}` }
     ]) {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -245,7 +238,7 @@ function buildLabelRows() {
       actions.append(chip);
     }
 
-    row.append(meta, actions);
+    row.append(name, actions);
     container.append(row);
   }
 }
